@@ -8,6 +8,7 @@
 - 资源详情：截图、安装教程和目录、下载渠道和提取码
 - 收藏、历史记录、求资源、补链申请、举报
 - 邮箱注册登录、改密码、注销账号
+- 检查更新，在 App 里下载并安装新版本
 - 适配手机和平板
 
 ## 说明
@@ -30,7 +31,7 @@
 ./gradlew assembleDebug -PapiUrl=https://你的后端地址/appApi
 ```
 
-产物在 `app/build/outputs/apk/debug/`。也可以直接改 `app/build.gradle.kts` 里 `apiUrl` 的默认值。发布自己的版本前，还要改掉 `Data.kt` 里的联系邮箱 `CONTACT_EMAIL`，以及 `Pages.kt` 里的隐私政策和用户协议。
+产物在 `app/build/outputs/apk/debug/`。也可以直接改 `app/build.gradle.kts` 里 `apiUrl` 的默认值。发布自己的版本前，还要改掉 `Data.kt` 里的联系邮箱 `CONTACT_EMAIL` 和检查更新用的仓库 `REPO`，以及 `Pages.kt` 里的隐私政策和用户协议。
 
 跑测试：`./gradlew testDebugUnitTest`
 

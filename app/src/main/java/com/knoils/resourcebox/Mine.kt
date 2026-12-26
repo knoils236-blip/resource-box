@@ -204,6 +204,7 @@ fun MineScreen() {
                     MenuRow(Icons.Rounded.Lock, "隐私政策", { nav.navigate("privacy") })
                     MenuRow(Icons.Rounded.Description, "用户协议与免责声明", { nav.navigate("agreement") })
                     MenuRow(Icons.Rounded.Sell, "当前版本", null, "v${BuildConfig.VERSION_NAME}", arrow = false)
+                    MenuRow(Icons.Rounded.SystemUpdate, "检查与更新", { Updater.tap(context) }, Updater.hint)
                     MenuRow(Icons.AutoMirrored.Rounded.Logout, "退出登录", {
                         Ui.dialog = DialogSpec("退出登录", "收藏和留言留在账号里，下次登录还在。这台手机上的历史记录和搜索记录会清掉。", "退出") { Account.leave() }
                     }, arrow = false)

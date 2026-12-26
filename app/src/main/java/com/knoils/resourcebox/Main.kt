@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -47,11 +48,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.layout
@@ -77,8 +84,10 @@ import coil3.SingletonImageLoader
 import coil3.intercept.Interceptor
 import coil3.request.ImageResult
 import coil3.request.crossfade
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -203,21 +212,60 @@ private fun Capsule(tip: SnackbarData, page: Backdrop) {
     }
 }
 
+/** 页面是不是正在上下滑。左右滑的轮播和滑不动的页面不算 */
+class Sliding(private val scope: CoroutineScope) {
+    var on by mutableStateOf(false); private set
+    /** 手指还按着。这时停顿久一点才算停下，免得慢慢拖的时候导航条来回闪 */
+    var touching = false
+    private var last = 0L
+    val link = object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (consumed.y != 0f) {
+                last = System.nanoTime()
+                if (!on) { on = true; scope.launch { while (System.nanoTime() - last < (if (touching) 500 else 120) * 1_000_000L) delay(30); on = false } }
+            }
+            return Offset.Zero
+        }
+    }
+}
+
+/** 滑动时导航条往下沉出屏幕，边沉边缩一点，走得干脆；停下后像浮上水面一样回来，轻轻过头一点再落稳 */
+@Composable
+private fun Modifier.sink(down: Boolean): Modifier {
+    val away = animateFloatAsState(if (down) 1f else 0f, if (down) spring(1f, 500f) else spring(0.75f, 260f), label = "sink")
+    val gone by remember { derivedStateOf { away.value == 1f } }
+    return layout { m, c ->
+        val p = m.measure(c)
+        layout(p.width, p.height) {
+            // 多走 24，把影子和光晕也带出去
+            p.placeWithLayer(0, (away.value * (p.height + 24.dp.toPx())).roundToInt()) {
+                transformOrigin = TransformOrigin(0.5f, 1f)
+                scaleX = 1f - 0.1f * away.value
+                scaleY = scaleX
+            }
+        }
+    }.drawWithContent { if (!gone) drawContent() }   // 沉下去以后不画，省得玻璃跟着列表每帧重新取景
+}
+
 @Composable
 private fun Shell(nav: NavHostController) {
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
     val onTab = TABS.any { it.route == route }
     val compact = LocalWide.current == Wide.Compact
     val page = rememberBackdrop()
+    val scope = rememberCoroutineScope()
+    val sliding = remember { Sliding(scope) }
     val rail = !compact && (onTab || route?.startsWith("detail") == true)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().backdrop(page).ambient().padding(start = if (rail) 96.dp else 0.dp)) { Pages(nav) }
+        Box(Modifier.fillMaxSize().nestedScroll(sliding.link).pointerInput(sliding) {
+            awaitPointerEventScope { while (true) sliding.touching = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } }
+        }.backdrop(page).ambient().padding(start = if (rail) 96.dp else 0.dp)) { Pages(nav) }
         if (rail) Rail(route, page) { nav.goTab(it) }
         // 离开后还要滑出去，所以记住最后停在哪一项
         var tab by remember { mutableStateOf("home") }
         if (onTab) SideEffect { tab = route!! }
         AnimatedVisibility(compact && onTab, Modifier.align(Alignment.BottomCenter), slideInVertically(settle(IntOffset.VisibilityThreshold)) { it }, slideOutVertically(settle(IntOffset.VisibilityThreshold)) { it }) {
-            BottomBar(if (onTab) route else tab, page, Modifier) { nav.goTab(it) }
+            BottomBar(if (onTab) route else tab, page, Modifier.sink(sliding.on)) { nav.goTab(it) }
         }
         SnackbarHost(Ui.snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = if (route?.startsWith("detail") == true) 16.dp else if (compact && !onTab) 80.dp else if (compact) TAB_BAR + 8.dp else 16.dp).widthIn(max = 600.dp)) {
             Capsule(it, page)

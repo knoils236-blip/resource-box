@@ -6,6 +6,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 const val CONTACT_EMAIL = "contact@example.com"
+/** 检查更新时看这个 GitHub 仓库的最新 Release */
+const val REPO = "knoils236-blip/resource-box"
 
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }

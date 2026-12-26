@@ -76,6 +76,28 @@ class LogicTest {
         assertEquals("01:00", countdown(60))
     }
 
+    @Test fun 上下滑时才收起导航条() = kotlinx.coroutines.runBlocking {
+        val s = Sliding(this)
+        fun move(x: Float, y: Float) = s.link.onPostScroll(androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput)
+        move(-9f, 0f)
+        assertFalse(s.on)
+        s.touching = true
+        move(0f, -9f)
+        assertTrue(s.on)
+        kotlinx.coroutines.delay(250)
+        assertTrue(s.on)   // 手指按着稍作停顿
+        s.touching = false
+        kotlinx.coroutines.delay(100)
+        assertFalse(s.on)
+    }
+
+    @Test fun 比较版本号和取更新内容() {
+        listOf("v1.0.1" to "1.0.0", "v1.0.10" to "1.0.9", "v2" to "1.9.9").forEach { (a, b) -> assertTrue(a, isNewer(a, b)); assertFalse(b, isNewer(b, a)) }
+        assertFalse(isNewer("v1.0", "1.0.0"))
+        assertEquals("• 甲\n• 乙", releaseNotes("开头\r\n\r\n## 更新内容\r\n\r\n- 甲\r\n- 乙\r\n\r\n## 安装\r\n不要"))
+        assertEquals("", releaseNotes("没有小标题"))
+    }
+
     @Test fun 换排序时留着旧列表且不翻页() {
         val calls = mutableListOf<Pair<Int, kotlinx.coroutines.CompletableDeferred<PageData<String>>>>()
         val paged = Paged(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { page ->

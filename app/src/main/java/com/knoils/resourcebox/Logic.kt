@@ -23,6 +23,18 @@ fun isEmail(text: String) = text.length <= 100 && Regex("[A-Za-z0-9._%+-]+@[A-Za
 
 fun countdown(seconds: Long) = String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
 
+/** 版本号逐段比大小，v1.0.10 比 1.0.9 新 */
+fun isNewer(tag: String, now: String): Boolean {
+    fun parts(s: String) = Regex("\\d+").findAll(s).map { it.value.toInt() }.toList()
+    val a = parts(tag)
+    val b = parts(now)
+    return (0 until maxOf(a.size, b.size)).map { a.getOrElse(it) { 0 } - b.getOrElse(it) { 0 } }.find { it != 0 }.let { it != null && it > 0 }
+}
+
+/** Release 说明里「更新内容」那一节，弹窗里用。没写就是空的 */
+fun releaseNotes(body: String): String =
+    body.lines().dropWhile { it.trim() != "## 更新内容" }.drop(1).takeWhile { !it.startsWith("## ") }.joinToString("\n") { it.trim().replace(Regex("^[-*] "), "• ") }.trim()
+
 /** 创建时间在 7 天内算新资源 */
 fun isNew(iso: String?, now: Long = System.currentTimeMillis()): Boolean {
     if (iso.isNullOrEmpty()) return false
