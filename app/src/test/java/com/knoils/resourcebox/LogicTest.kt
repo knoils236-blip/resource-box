@@ -98,6 +98,15 @@ class LogicTest {
         assertEquals("", releaseNotes("没有小标题"))
     }
 
+    @Test fun 评论时间按远近写() {
+        val zone = java.time.ZoneId.systemDefault()
+        fun at(y: Int, m: Int, d: Int, h: Int) = java.time.ZonedDateTime.of(y, m, d, h, 5, 0, 0, zone).toInstant()
+        val now = at(2027, 1, 2, 12).toEpochMilli()
+        assertEquals(listOf("09:05", "昨天 23:05", "2026-12-31 08:05"), listOf(at(2027, 1, 2, 9), at(2027, 1, 1, 23), at(2026, 12, 31, 8)).map { clock(it.toString(), now) })
+        assertEquals("1月2日 09:05", clock(at(2027, 1, 2, 9).toString(), at(2027, 3, 1, 9).toEpochMilli()))
+        assertEquals("", clock("null", now))
+    }
+
     @Test fun 换排序时留着旧列表且不翻页() {
         val calls = mutableListOf<Pair<Int, kotlinx.coroutines.CompletableDeferred<PageData<String>>>>()
         val paged = Paged(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)) { page ->

@@ -12,6 +12,19 @@ fun formatDate(iso: String?): String =
 
 fun formatDate(millis: Long): String = LocalDate.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault()).toString()
 
+/** 评论和私信的时间：今天只写几点，今年的不写年份 */
+fun clock(iso: String, now: Long = System.currentTimeMillis()): String {
+    val zone = ZoneId.systemDefault()
+    val t = runCatching { Instant.parse(iso).atZone(zone) }.getOrNull() ?: return ""
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val day = when (t.toLocalDate()) {
+        today -> ""
+        today.minusDays(1) -> "昨天 "
+        else -> if (t.year == today.year) "${t.monthValue}月${t.dayOfMonth}日 " else "${t.toLocalDate()} "
+    }
+    return day + String.format(Locale.US, "%02d:%02d", t.hour, t.minute)
+}
+
 fun formatCount(n: Long): String = when {
     n < 1000 -> "$n"
     n < 10000 -> String.format(Locale.US, "%.1fk", n / 1000.0)

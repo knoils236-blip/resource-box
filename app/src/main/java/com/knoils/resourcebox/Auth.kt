@@ -323,6 +323,7 @@ class SafeVM : ViewModel() {
                 savePhoto(context, null)
                 Store["name_${Account.email}"] = null
                 Store["agreed_${Account.email}"] = null
+                Store["public_${Account.email}"] = null
                 Account.leave()
                 Ui.toast("账号已注销")
             }
@@ -371,7 +372,7 @@ fun CloseScreen() {
     Page("注销账号", bottom = { MainButton("注销账号", submit, Modifier.fillMaxWidth(), danger = true) }) {
         FormBody {
             Text("注销后会立即删除，不能恢复：", style = MaterialTheme.typography.titleMedium)
-            Hint("• 账号 ${Account.email}\n• 收藏\n• 留言、求资源和补链申请、举报记录\n• 这台手机上的历史记录、搜索记录、头像和昵称", Modifier.padding(top = 8.dp, bottom = 24.dp))
+            Hint("• 账号 ${Account.email}\n• 收藏\n• 评论和私信，评论下面别人的回复也会一起删\n• 留言、求资源和补链申请、举报记录\n• 这台手机上的历史记录、搜索记录、头像和昵称", Modifier.padding(top = 8.dp, bottom = 24.dp))
             Panel { NowField(vm, ImeAction.Done, submit) }
             Hint("以后可以用同一个邮箱重新注册，但原来的数据找不回来。", Modifier.padding(top = 16.dp))
         }

@@ -242,7 +242,8 @@ private fun Content(vm: DetailVM, d: Detail, pane: Boolean, top: Dp, unfold: Unf
                     }
                 }
             }
-            Column(Modifier.padding(horizontal = margin).padding(top = 32.dp)) {
+            Talk(d.base.id, margin)
+            Column(Modifier.padding(horizontal = margin).padding(top = 12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     HelpCard(if (sent) Icons.Rounded.Check else Icons.Rounded.LinkOff, if (sent) "已申请补链" else "链接打不开", scheme.onSurfaceVariant, relink)
                     HelpCard(Icons.Outlined.Flag, "举报", scheme.error) { report = true }
@@ -340,7 +341,7 @@ private fun ReportSheet(onClose: () -> Unit, onSend: (String, String) -> Unit) =
     }
     Field("补充说明，可以不写", note, { note = it }, Modifier.padding(top = 12.dp), 200, lines = 3, counter = true)
     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
-        LineButton("取消", onClose, Modifier.weight(1f))
+        LineButton("取消", LocalClose.current, Modifier.weight(1f))
         MainButton("提交举报", { if (reason.isEmpty()) Ui.toast("请选择举报原因") else onSend(reason, note.trim()) }, Modifier.weight(1f), enabled = reason.isNotEmpty())
     }
 }

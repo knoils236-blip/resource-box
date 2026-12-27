@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -253,6 +254,9 @@ private fun Shell(nav: NavHostController) {
     val onTab = TABS.any { it.route == route }
     val compact = LocalWide.current == Wide.Compact
     val page = rememberBackdrop()
+    val context = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { Social.letters = 0; Social.replies = 0 }
+    Every(30_000) { attempt { Social.call("me").let { Social.count(it); adopt(context, it) } } }
     val scope = rememberCoroutineScope()
     val sliding = remember { Sliding(scope) }
     val rail = !compact && (onTab || route?.startsWith("detail") == true)
@@ -310,6 +314,8 @@ private fun Pages(nav: NavHostController) {
         composable("relink/{id}") { RelinkScreen(it.arguments!!.getString("id")!!) }
         composable("changelog") { ChangelogScreen() }
         composable("mymessages") { MyMessagesScreen() }
+        composable("inbox") { InboxScreen() }
+        composable("chat/{uid}") { ChatScreen(it.arguments!!.getString("uid")!!) }
         composable("privacy") { PrivacyScreen({ nav.popBackStack() }) { nav.navigate("agreement") } }
         composable("agreement") { AgreementScreen({ nav.popBackStack() }) { nav.navigate("privacy") } }
         composable("web/{url}") { WebScreen(it.arguments!!.getString("url")!!) }
@@ -330,13 +336,13 @@ private fun BottomBar(route: String?, page: Backdrop, modifier: Modifier, go: (S
     Box(modifier.navigationBarsPadding().padding(bottom = 12.dp).size(PILL + ROUND * 2 + GAP * 4, 64.dp)) {
         Spacer(Modifier.matchParentSize().liquidGlass(page, 32.dp, LocalExtra.current.bar, 14.dp))
         Row(Modifier.matchParentSize().onGloballyPositioned { bar = it }.goo(blob, spot, LocalExtra.current.neon).padding(GAP).selectableGroup(), Arrangement.spacedBy(GAP)) {
-            TABS.forEachIndexed { i, t -> Drop(t, i == index, blob, { bar }) { go(t.route) } }
+            TABS.forEachIndexed { i, t -> Drop(t, i == index, t.route == "mine" && Social.unread > 0, blob, { bar }) { go(t.route) } }
         }
     }
 }
 
 @Composable
-private fun Drop(tab: Tab, on: Boolean, blob: Blob, bar: () -> LayoutCoordinates?, onClick: () -> Unit) {
+private fun Drop(tab: Tab, on: Boolean, news: Boolean, blob: Blob, bar: () -> LayoutCoordinates?, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     // 三项用同一套弹簧，一个变宽另一个就变窄，总宽始终不变
     val open by animateFloatAsState(if (on) 1f else 0f, spring(0.6f, 324f), label = "open")
@@ -352,12 +358,12 @@ private fun Drop(tab: Tab, on: Boolean, blob: Blob, bar: () -> LayoutCoordinates
         }.fillMaxHeight().squish(source).drawBehind {
             val ring = scheme.onSurface.copy(alpha = 0.08f * (1f - open).coerceIn(0f, 1f))
             listOf(0.5.dp, 5.dp).forEach { val e = it.toPx(); drawRoundRect(ring, Offset(e, e), Size(size.width - e * 2, size.height - e * 2), CornerRadius(size.height / 2 - e), style = Stroke(1.dp.toPx())) }
-        }.selectable(on, source, null, role = Role.Tab, onClick = onClick).semantics { contentDescription = tab.label },
+        }.selectable(on, source, null, role = Role.Tab, onClick = onClick).semantics { contentDescription = if (news) "${tab.label}，有未读私信" else tab.label },
         Arrangement.Center, Alignment.CenterVertically
     ) {
         Spacer(
             Modifier.size(24.dp).onGloballyPositioned { c -> bar()?.takeIf { it.isAttached }?.let { x = it.localPositionOf(c, Offset(c.size.width / 2f, 0f)).x } }
-                .graphicsLayer { val s = 1f + 0.16f * sin(PI.toFloat() * open.coerceIn(0f, 1f)); scaleX = s; scaleY = s }
+                .dot(news && !on).graphicsLayer { val s = 1f + 0.16f * sin(PI.toFloat() * open.coerceIn(0f, 1f)); scaleX = s; scaleY = s }
                 .drawBehind { with(icon) { draw(size, colorFilter = ColorFilter.tint(lerp(scheme.onSurfaceVariant, OnNeon, blob.cover(x, ROUND.toPx() / 2, 8.dp.toPx())))) } }
         )
         Text(
@@ -390,7 +396,7 @@ private fun Rail(route: String?, page: Backdrop, go: (String) -> Unit) {
                     Modifier.fillMaxWidth().onPlaced { spots[t.route] = it.boundsInParent() }.height(64.dp).squish(source).selectable(on, source, null, role = Role.Tab) { go(t.route) },
                     Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally
                 ) {
-                    Icon(if (on) t.on else t.icon, null, tint = ink)
+                    Icon(if (on) t.on else t.icon, null, Modifier.dot(t.route == "mine" && Social.unread > 0), ink)
                     Text(t.label, style = MaterialTheme.typography.labelMedium, color = ink)
                 }
             }

@@ -339,7 +339,12 @@ fun HomeScreen() {
                     // 加载时这一行也留着，换掉再重建的话排序滑块就没有动画了
                     item(key = "cat") {
                         Row(glide().fillMaxWidth().padding(top = 24.dp).padding(horizontal = wide.margin), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text(Cats.name(vm.shown) + if (vm.paged.error) "" else "，${vm.paged.total} 个", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                            // 名称和数量分两行，正好和排序一样高；名称长了先缩一点，再长才截断
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                                val style = MaterialTheme.typography.titleLarge
+                                Text(Cats.name(vm.shown).orEmpty(), Modifier.semantics { heading() }, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = style.fontSize))
+                                if (!vm.paged.error) Hint("共 ${vm.paged.total} 个")
+                            }
                             Segments(SORTS, vm.sort, vm::sortBy)
                         }
                     }

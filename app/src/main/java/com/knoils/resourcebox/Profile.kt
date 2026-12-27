@@ -6,18 +6,23 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.RuntimeShader
 import android.graphics.Shader
+import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -33,10 +38,12 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +58,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import kotlin.math.abs
@@ -61,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import android.graphics.RenderEffect as AndroidEffect
 
 // 「我的」顶部的头像。上滑时变糊变黑，像液滴一样被前置摄像头吸进去；在顶部下拉时撑成满宽封面。
@@ -83,13 +93,51 @@ suspend fun savePhoto(context: Context, uri: Uri?): ImageBitmap? = withContext(D
     photo.asImageBitmap()
 }
 
+/** 自己起的昵称，没起就是空的。和邮箱 @ 前面一样的不算：那是没改就点了保存，传出去会露出邮箱 */
+private val ownName get() = Store["name_${Account.email}"]?.takeIf { it != Account.email.substringBefore('@') }
+private val isPublic get() = Store["public_${Account.email}"] != null
+private fun faceJpg(context: Context): String? {
+    val photo = BitmapFactory.decodeFile(photoFile(context).path) ?: return null
+    val out = ByteArrayOutputStream()
+    ThumbnailUtils.extractThumbnail(photo, 256, 256).compress(Bitmap.CompressFormat.JPEG, 85, out)
+    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+}
+
+/** 第一次发评论或私信前，把昵称和头像传上去给别人看。没发过言的人，资料一直只在本机 */
+suspend fun appear(context: Context) {
+    if (isPublic) return
+    val fields = listOf("name" to ownName, "avatar" to withContext(Dispatchers.IO) { faceJpg(context) }).filter { it.second != null }
+    Social.call("profile", "tint" to tintOf(Account.email), *fields.toTypedArray())
+    Store["public_${Account.email}"] = "1"
+}
+suspend fun publishName() { if (isPublic) Social.call("profile", "name" to ownName.orEmpty()) }
+suspend fun publishPhoto(context: Context) { if (isPublic) Social.call("profile", "avatar" to withContext(Dispatchers.IO) { faceJpg(context) }.orEmpty()) }
+
+/** 换了手机：把以前公开过的昵称和头像取回来 */
+suspend fun adopt(context: Context, me: JSONObject) {
+    if (isPublic || !(me.optBoolean("named") || me.str("avatar").isNotEmpty())) return
+    if (me.optBoolean("named") && ownName == null) Store["name_${Account.email}"] = me.str("name")
+    val id = me.str("avatar")
+    if (id.isNotEmpty() && !photoFile(context).exists()) Api.resolve(listOf(id))[id]?.let { url -> val (bytes) = Api.download(url); withContext(Dispatchers.IO) { photoFile(context).writeBytes(bytes) } }
+    Store["public_${Account.email}"] = "1"
+}
+
 /** 没选照片时用流动褶皱当头像，颜色由邮箱决定，同一个账号总是同一种 */
 private val DYES = listOf(
     Hues(Color(0xFF5C8F12), Color(0xFFA9E04B), Color(0xFFEBFAC4)), Hues(Color(0xFFB93A22), Color(0xFFFF7A59), Color(0xFFFFE0D0)),
     Hues(Color(0xFF1F4FB8), Color(0xFF5B95FF), Color(0xFFD6E6FF)), Hues(Color(0xFF4B2FA8), Color(0xFF8E74F5), Color(0xFFE4DCFF)),
     Hues(Color(0xFFB56A00), Color(0xFFFFB02E), Color(0xFFFFEFC7)), Hues(Color(0xFF0E6F73), Color(0xFF35C2BE), Color(0xFFCFF7F0))
 )
-private fun dye(email: String) = DYES[Math.floorMod(email.hashCode(), DYES.size)]
+private fun tintOf(email: String) = Math.floorMod(email.hashCode(), DYES.size)
+private fun dye(email: String) = DYES[tintOf(email)]
+
+/** 评论和私信里的圆头像 */
+@Composable
+fun Face(p: Person, size: Dp) = Box(Modifier.size(size).clip(CircleShape).background(DYES[p.tint].let { Brush.linearGradient(listOf(it.crest, it.base, it.shadow)) }), Alignment.Center) {
+    val letter = p.name.substring(0, p.name.offsetByCodePoints(0, 1)).uppercase()
+    Text(letter, fontSize = with(LocalDensity.current) { (size * 0.42f).toSp() }, fontWeight = FontWeight.SemiBold, color = Color(0xD9101216))
+    if (p.avatar.isNotEmpty()) AsyncImage(p.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+}
 
 // ---------- 下拉展开 ----------
 

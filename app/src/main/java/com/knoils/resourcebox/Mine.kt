@@ -46,6 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -77,6 +79,7 @@ class MineVM : ViewModel() {
 
     fun refresh() {
         history = Store.saved(Store.HISTORY)
+        name = nickname()
         job?.cancel()
         job = viewModelScope.launch {
             attempt({ if (favs.isEmpty()) favs = Store.saved(Store.FAV) }) {
@@ -95,10 +98,15 @@ class MineVM : ViewModel() {
 
     /** 没起昵称时用邮箱 @ 前面的部分 */
     private fun nickname() = Store["name_${Account.email}"] ?: Account.email.substringBefore('@')
-    fun rename(text: String) { Store["name_${Account.email}"] = text.trim().ifEmpty { null }; name = nickname() }
+    fun rename(text: String) {
+        Store["name_${Account.email}"] = text.trim().ifEmpty { null }
+        name = nickname()
+        viewModelScope.launch { attempt({ Ui.toast("昵称没同步上去，联网后再保存一次") }) { publishName() } }
+    }
     suspend fun loadProfile(context: Context) { if (photo == null) photo = loadPhoto(context) }
     fun setPhoto(context: Context, uri: Uri?) = viewModelScope.launch {
-        try { photo = savePhoto(context, uri) } catch (e: IOException) { Ui.toast("这张图片打不开，换一张试试") }
+        try { photo = savePhoto(context, uri) } catch (e: IOException) { Ui.toast("这张图片打不开，换一张试试"); return@launch }
+        attempt({ Ui.toast("头像没同步上去，联网后再换一次") }) { publishPhoto(context) }
     }
 
     /** 接口每页最多 20 条，翻完为止 */
@@ -213,7 +221,11 @@ fun MineScreen() {
             }
         }
         ProfileHead(vm.name, vm.photo, scroll, pull, cover, top)
-        Row(Modifier.fillMaxWidth().padding(top = top + 8.dp).padding(horizontal = wide.margin), Arrangement.End) {
+        Row(Modifier.fillMaxWidth().padding(top = top + 8.dp).padding(horizontal = wide.margin), Arrangement.SpaceBetween) {
+            Box {
+                SmallButton("私信", { nav.navigate("inbox") }, Modifier.semantics { if (Social.unread > 0) stateDescription = "${Social.unread} 条未读" }, tonal = true)
+                Count(Social.unread, Modifier.align(Alignment.TopEnd).offset(4.dp, 0.dp))
+            }
             SmallButton("编辑", { editing = true }, tonal = true)
         }
     }
@@ -225,14 +237,15 @@ fun MineScreen() {
 private fun ProfileSheet(vm: MineVM, onClose: () -> Unit) = Sheet("编辑资料", onClose) {
     val context = LocalContext.current
     val nav = LocalNav.current
+    val close = LocalClose.current
     var name by rememberSaveable { mutableStateOf(vm.name) }
     val album = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) vm.setPhoto(context, it) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Field("昵称", name, { name = it }, Modifier.padding(top = 16.dp), 20)
         LineButton(if (vm.photo == null) "从相册选头像" else "换一张头像", { album.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth().padding(top = 12.dp), Icons.Outlined.Image)
         if (vm.photo != null) TextBtn("恢复默认头像", { vm.setPhoto(context, null) }, Modifier.align(Alignment.CenterHorizontally))
-        Hint("头像和昵称只存在这台手机上，不会上传。", Modifier.padding(top = 12.dp))
-        MainButton("保存", { vm.rename(name); onClose() }, Modifier.fillMaxWidth().padding(top = 16.dp))
+        Hint("发过评论或私信后，大家会看到你的头像和昵称；没起昵称会显示成「盒友」加编号，不会露出邮箱。没发过的话，它们只存在这台手机上。", Modifier.padding(top = 12.dp))
+        MainButton("保存", { vm.rename(name); close() }, Modifier.fillMaxWidth().padding(top = 16.dp))
         Column(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(LocalExtra.current.glass)) {
             MenuRow(Icons.Rounded.Key, "修改密码", { onClose(); nav.navigate("password") })
             MenuRow(Icons.Rounded.PersonRemove, "注销账号", { onClose(); nav.navigate("close") })

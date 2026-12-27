@@ -538,19 +538,24 @@ fun <T> PagedColumn(
 
 // ---------- 弹层 ----------
 
+/** 在弹层里调用：先滑下去再关，直接改状态会一下子消失 */
+val LocalClose = staticCompositionLocalOf<() -> Unit> { error("不在弹层里") }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val extra = LocalExtra.current
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
     ModalBottomSheet(
-        onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
+        onClose, sheetState = state, containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface,
         scrimColor = extra.scrim, tonalElevation = 0.dp, dragHandle = null
     ) {
         // 离开屏幕边缘，浮起来的一整片玻璃
         Column(Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).fillMaxWidth().liquidGlass(LocalBackdrop.current, 36.dp, extra.thick, 18.dp, lift = false).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 14.dp).size(36.dp, 5.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), CircleShape))
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-            content()
+            CompositionLocalProvider(LocalClose provides { scope.launch { state.hide() }.invokeOnCompletion { onClose() } }) { content() }
         }
     }
 }
@@ -558,9 +563,10 @@ fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(
 /** 从底部弹出的一列选项 */
 @Composable
 fun ActionSheet(title: String, options: List<String>, onClose: () -> Unit, danger: Int = -1, onPick: (Int) -> Unit) = Sheet(title, onClose) {
+    val close = LocalClose.current
     LazyColumn(Modifier.padding(top = 8.dp)) {
         items(options.size) { i ->
-            Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { onClose(); onPick(i) }.heightIn(min = 56.dp).padding(horizontal = 8.dp), Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { close(); onPick(i) }.heightIn(min = 56.dp).padding(horizontal = 8.dp), Alignment.CenterStart) {
                 Text(options[i], style = MaterialTheme.typography.bodyLarge, color = if (i == danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             }
         }
