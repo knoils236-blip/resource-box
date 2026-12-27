@@ -40,6 +40,7 @@ private fun WebView.clip() { (parent as ViewGroup).clipChildren = true }
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun HtmlView(html: String, modifier: Modifier = Modifier, onReady: (WebView) -> Unit = {}, onLink: (String) -> Unit) {
+    WebOnScreen()
     val s = MaterialTheme.colorScheme
     val body = LocalExtra.current.bodyText
     val page = remember(html, s, body) {
@@ -105,6 +106,7 @@ fun WebScreen(url: String) {
     BackHandler(ok && canBack) { web?.goBack() }
     Page(title, actions = { IconBtn(Icons.Rounded.ContentCopy, "复制链接", { context.copy(url, "链接已复制，请在浏览器打开") }) }, fade = false) {
         if (ok) Spacer(Modifier.fillMaxWidth().height(3.dp).drawBehind { if (progress < 100) drawRect(neon, size = Size(size.width * done, size.height)) })
+        if (ok) WebOnScreen()
         if (ok) AndroidView(
             { c ->
                 WebView(c).apply {

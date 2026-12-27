@@ -244,6 +244,13 @@ fun Modifier.tapCard(radius: Dp = 24.dp, tint: Color = LocalExtra.current.glass,
     }
 }
 
+/** 屏幕上有几个网页。网页同一帧只能画一次：玻璃取景时再画一遍，系统会按玻璃的大小裁掉网页的其余部分，正文就会一闪一闪 */
+private var webs by mutableIntStateOf(0)
+
+/** 网页在屏幕上时，浮在上方的玻璃只折射流动背景，不去取网页的画面 */
+@Composable
+fun WebOnScreen() = DisposableEffect(Unit) { webs++; onDispose { webs-- } }
+
 /** 浮在 source 上方的玻璃。Android 13 起有折射，12 只有模糊，更早的版本用更实的底色代替 */
 @Composable
 fun Modifier.liquidGlass(source: Backdrop?, radius: Dp, tint: Color = LocalExtra.current.lens, blur: Dp = 5.dp, lift: Boolean = true): Modifier {
@@ -253,14 +260,22 @@ fun Modifier.liquidGlass(source: Backdrop?, radius: Dp, tint: Color = LocalExtra
     // 自成一层：玻璃跟着滚动重画时，不会连累整个界面重录一遍
     val base = graphicsLayer().then(if (lift) Modifier.shade(radius, extra.shade) else Modifier).clip(RoundedCornerShape(radius))
     if (source == null || !CAN_BLUR) return base.drawWithCache { val face = surface(radius.toPx(), tint.copy(alpha = 0.94f), extra); onDrawBehind { face() } }
+    val folds = LocalFolds.current
+    val root = LocalBackdrop.current ?: source
     return base.onGloballyPositioned { at = it.positionOnScreen() }.drawWithCache {
         val r = minOf(radius.toPx(), size.minDimension / 2)
         lens.renderEffect = lensEffect(size, r, blur.toPx(), minOf(20.dp.toPx(), size.minDimension / 2), 26.dp.toPx())
         val face = surface(r, tint, extra)
         onDrawBehind {
-            source.tick
-            val shift = source.at - at
-            lens.record { translate(shift.x, shift.y) { drawLayer(source.layer) } }
+            if (webs > 0) {
+                folds.seconds   // 背景每动一下就重新取景
+                val shift = root.at - at
+                lens.record { translate(shift.x, shift.y) { scale(COARSE, COARSE, Offset.Zero) { drawLayer(folds.layer) } } }
+            } else {
+                source.tick
+                val shift = source.at - at
+                lens.record { translate(shift.x, shift.y) { drawLayer(source.layer) } }
+            }
             drawLayer(lens)
             face()
         }
